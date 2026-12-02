@@ -118,9 +118,6 @@ function M.show(ft)
         return M.show_next() -- nothing to offer for this ft: advance to the next queued one
     end
     local ui = ui_mod.get()
-    if not ui then
-        return M.show_next()
-    end
     -- Mark this ft's prompt as on-screen so a same-ft reopen (offer/show) is suppressed until it
     -- closes — its callback clears the flag and advances the queue.
     showing = ft
@@ -218,9 +215,6 @@ end
 ---@return nil
 function M.ask_decline(ft, skipped)
     local ui = ui_mod.get()
-    if not ui then
-        return
-    end
     local names = {}
     for _, item in ipairs(skipped) do
         names[#names + 1] = item.name
@@ -266,8 +260,8 @@ function M.run_install(all, chosen)
             end
             -- Parsers are installed now; enable treesitter on open buffers (lvim-ts
             -- runs with auto_install off when the prompt is in charge).
+            local ts = require("lvim-ts.core.manager")
             pcall(function()
-                local ts = require("lvim-ts.core.manager")
                 for _, buf in ipairs(vim.api.nvim_list_bufs()) do
                     if vim.api.nvim_buf_is_loaded(buf) then
                         ts.activate(buf)

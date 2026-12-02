@@ -154,17 +154,10 @@ local function any_open()
     return false
 end
 
---- The cross-plugin dock-stack manager (lvim-utils.dock), or nil when unavailable. Cached like the other
---- consumers (nil = unprobed, false = probed & absent). pcall-guarded because it is a cross-plugin optional.
----@type table|false|nil
-local dock_mod = nil
---- @return table?  the dock manager, or nil (then the browser opens standalone, un-managed)
+--- The cross-plugin dock-stack manager.
+---@return table
 local function get_dock()
-    if dock_mod == nil then
-        local ok, m = pcall(require, "lvim-utils.dock")
-        dock_mod = ok and m or false
-    end
-    return dock_mod or nil
+    return require("lvim-utils.dock")
 end
 
 --- The layout the browser opens in for THIS session: a per-command override (`:LvimInstaller area`) →
@@ -485,9 +478,6 @@ end
 ---@param name string
 local function reinstall_menu(name)
     local ui = ui_mod.get()
-    if not ui then
-        return
-    end
     vim.notify("Fetching refs for " .. name .. "…")
     pkg.plugin_fetch(name, function()
         -- Read the full tag list ONCE (each pkg.plugin_tags is a synchronous `git tag`) and
@@ -800,9 +790,6 @@ end
 ---@param name string
 local function mason_pin_menu(name)
     local ui = ui_mod.get()
-    if not ui then
-        return
-    end
     -- The registry pins one version — use it for the "Latest (…)" label and as the
     -- fallback when the source query fails. `registry.get` is an O(1) indexed lookup.
     local registry_latest
@@ -887,9 +874,6 @@ local function plugin_action(name, action)
     state.active = "plugin"
     if action == "delete" then
         local ui = ui_mod.get()
-        if not ui then
-            return
-        end
         -- select's callback gives the 1-based index, not the label.
         local choices = { "Delete", "Cancel" }
         ui.select({
@@ -1460,9 +1444,6 @@ local function mason_action(name, action)
         end
     elseif action == "delete" then
         local ui = ui_mod.get()
-        if not ui then
-            return
-        end
         local choices = { "Delete", "Cancel" }
         ui.select({
             title = "Delete " .. name .. "?",
@@ -1736,9 +1717,6 @@ end
 local function parser_action(name, action)
     if action == "delete" then
         local ui = ui_mod.get()
-        if not ui then
-            return
-        end
         local choices = { "Delete", "Cancel" }
         ui.select({
             title = "Delete parser " .. name .. "?",
@@ -2039,10 +2017,6 @@ end
 ---@return nil
 local function render_browser(layout, slot, backdrop)
     local ui = ui_mod.get()
-    if not ui then
-        vim.notify("lvim-installer: lvim-utils UI unavailable", vim.log.levels.ERROR)
-        return
-    end
     local p = panel(layout)
     local tabs = {}
     local sel = 1
@@ -2160,10 +2134,7 @@ local function render_browser(layout, slot, backdrop)
             local teardown = p.dock_teardown
             p.dock_teardown = false
             if not teardown and config.dock.dock_stack and p.dock_alive and p.key then
-                local d = get_dock()
-                if d then
-                    pcall(d.parked, p.key)
-                end
+                pcall(get_dock().parked, p.key)
             end
             local pend = p.pending
             p.pending = nil
@@ -2274,17 +2245,17 @@ function M.open(tab_id, layout)
     end
     local L = current_layout()
     local d = get_dock()
-    if config.dock.dock_stack and d then
+    if config.dock.dock_stack then
         -- Managed: registered in L's stack, one-visible-per-layout. STORE the returned ENTRY KEY (id, L) in
         -- THIS layout's slot — the lifecycle notifications (`parked`) for this entry take that key back. Re-opening
         -- the same (id, L) returns the same key and RE-SHOWS the one window (never a duplicate in that stack).
         panel(L).key = d.open(get_consumer(L))
         return
     end
-    -- Standalone (dock_stack = false, or the dock manager unavailable): size from the central geometry + the
+    -- Standalone (dock_stack = false): size from the central geometry + the
     -- per-layout force override, but do NOT register in the stack (the pre-dock-stack behaviour).
     panel(L).dock_alive = true
-    render_browser(L, d and d.slot(L, config.dock.force[L]) or nil, (config.dock.force[L] or {}).backdrop)
+    render_browser(L, d.slot(L, config.dock.force[L]), (config.dock.force[L] or {}).backdrop)
 end
 
 --- Find a top-level row by name within a window's `tabs` array (plugin rows live here). Each open window

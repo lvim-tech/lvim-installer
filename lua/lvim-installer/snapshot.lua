@@ -21,10 +21,6 @@ local function offer_restore(name)
         return
     end
     local ui = ui_mod.get()
-    if not ui then
-        vim.notify("lvim-installer: lvim-utils UI unavailable", vim.log.levels.ERROR)
-        return
-    end
     local restore = string.format("Restore now  (%d plugins, %d mason)", np, nm)
     local later = "Switch only — apply on restart"
     local items = { restore, later }
@@ -109,10 +105,6 @@ function M.open()
         return
     end
     local ui = ui_mod.get()
-    if not ui then
-        vim.notify("lvim-installer: lvim-utils UI unavailable", vim.log.levels.ERROR)
-        return
-    end
     local active = pkg.active_snapshot()
     local SAVE = "󰆓 Save current state…"
     local items = { SAVE }

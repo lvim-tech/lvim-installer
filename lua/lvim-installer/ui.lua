@@ -1,5 +1,5 @@
--- lvim-installer: shared lvim-utils UI instance.
--- Lazily created on first access so lvim-utils is not required at load time.
+-- lvim-installer: shared lvim-ui instance.
+-- Lazily created on first access so lvim-ui is not required at load time.
 --
 ---@module "lvim-installer.ui"
 
@@ -7,18 +7,13 @@ local config = require("lvim-installer.config")
 
 local _instance = nil
 
---- Returns the shared lvim-utils UI instance (created once via .new()).
---- Returns nil when lvim-utils is unavailable.
----@return table|nil
+--- Returns the shared lvim-ui instance (created once via .new()).
+---@return table
 local function get()
     if _instance then
         return _instance
     end
-    local ok, mod = pcall(require, "lvim-ui")
-    if not ok then
-        return nil
-    end
-    _instance = mod.new(config.popup_global)
+    _instance = require("lvim-ui").new(config.popup_global)
     return _instance
 end
 
