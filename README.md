@@ -50,20 +50,23 @@ built from the live `browser.keys` config, so a rebind shows up in it.
 
 ## Installation
 
-lvim-installer is the package-manager **UI**. Together with its two required
-foundations — [lvim-pkg](https://github.com/lvim-tech/lvim-pkg) (engine) and
-[lvim-utils](https://github.com/lvim-tech/lvim-utils) (UI / notify) — these three are
+lvim-installer is the package-manager **UI**. Together with its four required
+foundations — [lvim-utils](https://github.com/lvim-tech/lvim-utils) (base / notify),
+[lvim-pkg](https://github.com/lvim-tech/lvim-pkg) (engine),
+[lvim-ts](https://github.com/lvim-tech/lvim-ts) (treesitter runtime) and
+[lvim-ui](https://github.com/lvim-tech/lvim-ui) (the windows) — it is
 the **bootstrap of the whole ecosystem**: once they load, the manager installs and
 manages everything else. Because the ecosystem *is* the package manager (it installs
 plugins through Neovim's built-in **`vim.pack`**), you do **not** need an external
 plugin manager — the **lvim-installer (recommended)** bootstrap below is the intended one.
+Optional: [lvim-hud](https://github.com/lvim-tech/lvim-hud) (the progress notifications).
 
 ### lvim-installer (recommended)
 
-lvim-installer **is** the package manager: once the bootstrap trio loads it installs,
+lvim-installer **is** the package manager: once the bootstrap set loads it installs,
 updates, pins and removes every other plugin (and self-updates) from the **Plugins** tab
 through Neovim's built-in `vim.pack` (via lvim-pkg) — no external plugin manager needed.
-Bootstrap the trio with the **Native (vim.pack)** snippet below, then manage everything
+Bootstrap the set with the **Native (vim.pack)** snippet below, then manage everything
 else from the manager:
 
 ```vim
@@ -73,14 +76,16 @@ else from the manager:
 ### Native (vim.pack)
 
 This is the whole package manager — no external plugin manager needed. Bootstrap the
-trio in order (`lvim-utils` and `lvim-pkg` are independent and must come before
-`lvim-installer`, which requires both); the installer then manages everything else.
+set in dependency order; the installer then manages everything else.
+lvim-pack reads `lua/lvim-installer/pack.lua` and installs the required plugins by itself; other plugin managers do not, so list them.
 
 ```lua
--- In your init.lua. vim.pack.add clones the three on first launch.
+-- In your init.lua. vim.pack.add clones them on first launch.
 vim.pack.add({
     { src = "https://github.com/lvim-tech/lvim-utils" },
     { src = "https://github.com/lvim-tech/lvim-pkg" },
+    { src = "https://github.com/lvim-tech/lvim-ts" },
+    { src = "https://github.com/lvim-tech/lvim-ui" },
     { src = "https://github.com/lvim-tech/lvim-installer" },
 })
 
@@ -90,15 +95,14 @@ require("lvim-installer").setup() -- unified prompt + :LvimInstaller command
 ```
 
 Then open `:LvimInstaller` to install the rest — LSP servers, linters, formatters,
-debug adapters, parsers and plugins. The optional domain plugins
+debug adapters, parsers and plugins. Further domain plugins
 ([lvim-ls](https://github.com/lvim-tech/lvim-ls),
-[lvim-ts](https://github.com/lvim-tech/lvim-ts),
 [lvim-lsp](https://github.com/lvim-tech/lvim-lsp)) are added the same way and feed the
 first-open prompt.
 
 > For a full distribution-style loader (lazy-loading, version snapshots, build hooks)
 > built on this bootstrap, see the `core/pack.lua` pattern in the LVIM IDE config: it
-> git-clones the trio on first run (so the first `vim.pack.add` does not reconcile the
+> git-clones the bootstrap set on first run (so the first `vim.pack.add` does not reconcile the
 > whole lockfile), then drives per-plugin install / build through `:LvimInstaller`.
 
 > When lvim-installer is active, run `lvim-ts` with `auto_install = false` so parsers

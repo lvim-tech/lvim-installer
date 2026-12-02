@@ -54,24 +54,31 @@ notification history with the real error, so installs are debuggable.
 ==============================================================================
 3. INSTALLATION                                 *lvim-installer-installation*
 
-lvim-installer is the package-manager UI. With its two required foundations —
-lvim-pkg (engine) and lvim-utils (UI / notify) — the three are the BOOTSTRAP
-of the whole ecosystem: once they load, the manager installs everything else.
+lvim-installer is the package-manager UI. With its four required foundations —
+lvim-utils (base / notify), lvim-pkg (engine), lvim-ts (treesitter runtime)
+and lvim-ui (the windows) — it is the BOOTSTRAP of the whole ecosystem: once
+they load, the manager installs everything else. lvim-hud is optional (the
+progress notifications).
 Because the ecosystem IS the package manager (it installs plugins through the
 built-in |vim.pack|), no external plugin manager is needed.
 
-In your init.lua — load order matters (utils + pkg before installer): >lua
+lvim-pack reads `lua/lvim-installer/pack.lua` and installs the required plugins by itself;
+other plugin managers do not, so list them.
+
+In your init.lua — in dependency order: >lua
   vim.pack.add({
       "https://github.com/lvim-tech/lvim-utils",
       "https://github.com/lvim-tech/lvim-pkg",
+      "https://github.com/lvim-tech/lvim-ts",
+      "https://github.com/lvim-tech/lvim-ui",
       "https://github.com/lvim-tech/lvim-installer",
   })
   require("lvim-utils").setup()
   require("lvim-pkg").setup()
   require("lvim-installer").setup()
 <
-The optional domain plugins (lvim-ls, lvim-ts, lvim-lsp) are added the same
-way and feed the first-open prompt — they are NOT required for the manager.
+Further domain plugins (lvim-ls, lvim-lsp) are added the same way and feed the
+first-open prompt — they are NOT required for the manager.
 
 ==============================================================================
 4. USAGE                                               *lvim-installer-usage*

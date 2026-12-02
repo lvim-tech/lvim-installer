@@ -1,7 +1,7 @@
 -- lvim-installer: :checkhealth lvim-installer
 --
--- Checks the UI layer's foundations: its two hard dependencies (lvim-pkg engine,
--- lvim-utils UI/notify), the built-in vim.pack used to manage plugins, the registered
+-- Checks the UI layer's foundations: its hard dependencies (lvim-pkg engine,
+-- lvim-utils UI/notify, lvim-ts, lvim-ui), the built-in vim.pack used to manage plugins, the registered
 -- :LvimInstaller command, and the config shape. All install/data work is lvim-pkg's
 -- (see :checkhealth lvim-pkg).
 --
@@ -40,6 +40,16 @@ function M.check()
     else
         h.error("lvim-utils not found — required for the prompt / manager UI and notifications")
     end
+    if pcall(require, "lvim-ts") then
+        h.ok("lvim-ts found (treesitter runtime)")
+    else
+        h.error("lvim-ts not found — required: parser handling in the prompt")
+    end
+    if pcall(require, "lvim-ui") then
+        h.ok("lvim-ui found (manager windows)")
+    else
+        h.error("lvim-ui not found — required: the manager and prompt windows")
+    end
 
     -- ── command ───────────────────────────────────────────────────────────────
     if vim.fn.exists(":LvimInstaller") == 2 then
@@ -60,8 +70,6 @@ function M.check()
                     or "standalone (dock_stack=false)"
             )
         )
-    else
-        h.warn("dock: lvim-utils.dock not found — the browser opens un-managed (no stack cycling)")
     end
 
     -- ── config shape ──────────────────────────────────────────────────────────
