@@ -308,11 +308,11 @@ end
 ---@return string icon, string icon_hl
 local function plugin_style(info)
     if info.outdated then
-        return "", "LvimInstallerStatusOutdated"
+        return "󰚥", "LvimInstallerStatusOutdated"
     elseif info.loaded then
-        return "", "LvimInstallerStatusLoaded"
+        return "󰚥", "LvimInstallerStatusLoaded"
     end
-    return "", "LvimInstallerStatusLazy"
+    return "󱐥", "LvimInstallerStatusLazy"
 end
 
 -- Plugin row text: name in a fixed column, then load time and/or update marker.
@@ -346,6 +346,97 @@ local function plugin_label(info, pin)
         parts[#parts + 1] = "update"
     end
     return (table.concat(parts, "    "):gsub("%s+$", "")) -- drop the reserved column when the row has no tags
+end
+
+-- ── icons as images ─────────────
+
+--- A glyph as lvim-ui draws UI icons: its lvim-icons IMAGE where those are images (two cells), else the
+--- glyph itself. `hl` is the image's own group (it carries the image id), nil for a text glyph.
+---@param glyph string
+---@param group string  the highlight whose colour the image takes
+---@return string text, string? hl
+local function pic(glyph, group)
+    local icons = require("lvim-utils.icons")
+    local text, hl, image = icons.ui_text(glyph, group)
+    if not image then
+        return text, nil
+    end
+    return text, icons.on_bg({ image = true, hl = hl }, group) or hl
+end
+
+--- The cells a status icon takes — the unit the whole nesting is measured in: the rows under a section header
+--- sit under its text, which an image folder pushes one cell further than a glyph does.
+---@return integer
+local function dot_width()
+    return vim.fn.strdisplaywidth((pic("\u{f06a5}", "LvimInstallerStatusLoaded")))
+end
+
+--- The icon column of an item row: indent, status icon, name.
+---@param glyph string
+---@param group string
+---@param name string  already padded
+---@return string icon, table[]? spans
+local function item_icon(glyph, group, name)
+    local lead = string.rep(" ", dot_width() + 1)
+    local text, hl = pic(glyph, group)
+    return lead .. text .. " " .. name, hl and { { #lead, #lead + #text, hl } } or nil
+end
+
+--- The icon column of a detail row: the field icon under the start of the item name, then the field name,
+--- padded so the value starts `span` cells after that point.
+---@param field string
+---@param glyph string
+---@param span integer
+---@return string icon, table[]? spans
+local function detail_icon(field, glyph, span)
+    local lead = string.rep(" ", 2 * dot_width() + 2)
+    local text, hl = pic(glyph, "LvimInstallerDetailLabel")
+    local used = vim.fn.strdisplaywidth(text) + 1
+    local icon = lead .. text .. " " .. string.format("%-" .. math.max(1, span - used) .. "s", field .. ":")
+    return icon, hl and { { #lead, #lead + #text, hl } } or nil
+end
+
+--- The tag icons inside a row's label as images: the label with each swapped in, and the per-segment colours
+--- that keep the rest in `group` (nil while the icons are text, so the row's own `text_hl` colours it all).
+---@param label string
+---@param group string
+---@return string label, table[]? spans
+local function label_pics(label, group)
+    local out, spans, done, any = "", {}, 0, false
+    for code in label:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        if code == "\u{f0339}" or code == "\u{f0403}" then
+            local text, hl = pic(code, group)
+            if hl then
+                any = true
+                if #out > done then
+                    spans[#spans + 1] = { done, #out, group }
+                end
+                spans[#spans + 1] = { #out, #out + #text, hl }
+                done = #out + #text
+            end
+            out = out .. text
+        else
+            out = out .. code
+        end
+    end
+    if not any then
+        return label, nil
+    end
+    if #out > done then
+        spans[#spans + 1] = { done, #out, group }
+    end
+    return out, spans
+end
+
+--- A trailing action icon and its colour, as an image where UI icons are images.
+---@param glyph string?
+---@return string? text, string? hl
+local function suffix_pic(glyph)
+    if not glyph then
+        return nil, nil
+    end
+    local text, hl = pic(glyph, "LvimInstallerActionHint")
+    return text, hl or "LvimInstallerActionHint"
 end
 
 -- Per-field icons for the inline detail rows.
@@ -1041,13 +1132,16 @@ end
 local function plugin_item_row(item, w)
     local info = item.info
     local children = {}
+    -- Detail rows are nested under the parent row: the field icon under the start of the plugin name, the
+    -- value under the digits of the load time (two cells into its right-aligned field).
+    --
     -- Detail rows are navigable (type "action") so j/k can reach them. Source / Path
     -- / Version are pressable (open link / open folder / git log) and show a trailing
     -- action icon in a distinct colour.
     local fields = plugin_detail_fields(info, item.pin)
     -- Wrap long values onto continuation lines (so they never overflow the window).
     local popup_w = math.max(40, math.floor(vim.o.columns * 0.9) - 4)
-    local maxv = math.max(24, popup_w - (12 + w))
+    local maxv = math.max(24, popup_w - (17 + w))
     for i, fv in ipairs(fields) do
         local field = fv[1]
         local run, suffix
@@ -1080,17 +1174,20 @@ local function plugin_item_row(item, w)
             or ((field == "Version" or field == "Tracking") and "LvimInstallerVersion")
             or (field == "Status" and (info.outdated and "LvimInstallerOutdated" or "LvimInstallerUpToDate"))
             or "LvimInstallerDetailValue"
+        local stext, shl = suffix_pic(suffix)
+        local dicon, dspans = detail_icon(field, FIELD_ICON[field] or "", w + 6)
         children[#children + 1] = {
             type = "action",
             name = "pd_" .. item.name .. "_" .. i,
             child = true,
             flat = true, -- no lead type icon: the row carries its own field icon + label in `icon`
-            icon = "    " .. (FIELD_ICON[field] or "") .. " " .. string.format("%-" .. (w + 2) .. "s", field .. ":"),
+            icon = dicon,
+            icon_spans = dspans,
             icon_hl = "LvimInstallerDetailLabel",
             label = vlines[1],
             text_hl = value_hl,
-            suffix = suffix,
-            suffix_hl = suffix and "LvimInstallerActionHint" or nil,
+            suffix = stext,
+            suffix_hl = shl,
             run = run,
         }
         for j = 2, #vlines do
@@ -1099,7 +1196,7 @@ local function plugin_item_row(item, w)
                 name = "pd_" .. item.name .. "_" .. i .. "_w" .. j,
                 child = true,
                 flat = true,
-                icon = string.rep(" ", 8 + w),
+                icon = string.rep(" ", w + 8 + dot_width() * 2),
                 label = vlines[j],
                 hl = { inactive = value_hl },
             }
@@ -1112,7 +1209,7 @@ local function plugin_item_row(item, w)
                     name = "pg_" .. item.name .. "_" .. j,
                     child = true,
                     flat = true,
-                    icon = string.rep(" ", 8 + w),
+                    icon = string.rep(" ", w + 8 + dot_width() * 2),
                     label = line,
                     hl = { inactive = "LvimInstallerDetail" },
                 }
@@ -1159,15 +1256,18 @@ local function plugin_item_row(item, w)
     end
     children[#children + 1] = item_action_bar("pa_" .. item.name, specs)
     local sicon, status_hl = plugin_style(info)
-    local label = plugin_label(info, item.pin)
+    local label, label_spans = label_pics(plugin_label(info, item.pin), "LvimInstallerParentValue")
+    local head, head_spans = item_icon(sicon, status_hl, string.format("%-" .. (w + 4) .. "s", info.name))
     return {
         type = "action",
         name = "p_" .. item.name,
         flat = true, -- no expand caret: the row carries its own status icon + name in `icon`
-        icon = "  " .. sicon .. " " .. string.format("%-" .. (w + 4) .. "s", info.name),
+        icon = head,
+        icon_spans = head_spans,
         icon_hl = status_hl,
         text_hl = "LvimInstallerParentValue",
         label = label,
+        label_spans = label_spans,
         children = children,
         expanded = state.expanded["p_" .. item.name] == true,
     }
@@ -1292,18 +1392,16 @@ local function plugin_rows(tab)
     end
     loaded_items = M.outdated_first(loaded_items, plugin_outdated)
     lazy_items = M.outdated_first(lazy_items, plugin_outdated)
-    -- Name column = longest name IN THE SECTION, so the second column (load time /
-    -- update) sits exactly 5 past it — same rule across all tabs.
-    local function section_w(list)
-        local w = 1
+    -- Name column = longest name across BOTH sections, so the second column (load time / update) is one
+    -- column all the way down the tab.
+    local w = 1
+    for _, list in ipairs({ loaded_items, lazy_items }) do
         for _, it in ipairs(list) do
             w = math.max(w, vim.fn.strdisplaywidth(it.name))
         end
-        return w
     end
 
     do
-        local w = section_w(loaded_items)
         local kids = {}
         for _, item in ipairs(loaded_items) do
             kids[#kids + 1] = plugin_item_row(item, w)
@@ -1320,7 +1418,6 @@ local function plugin_rows(tab)
         }
     end
     do
-        local w = section_w(lazy_items)
         local kids = {}
         for _, item in ipairs(lazy_items) do
             kids[#kids + 1] = plugin_item_row(item, w)
@@ -1479,7 +1576,7 @@ local function mason_item_row(item, w)
     local fld_outdated = mason_outdated(item)
     -- Wrap long values onto continuation lines (so they never overflow the window).
     local popup_w = math.max(40, math.floor(vim.o.columns * 0.9) - 4)
-    local maxv = math.max(24, popup_w - (12 + w))
+    local maxv = math.max(24, popup_w - (15 + w))
     for i, fv in ipairs(fields) do
         local field = fv[1]
         local run, suffix
@@ -1494,17 +1591,20 @@ local function mason_item_row(item, w)
             or ((field == "Version" or field == "Tracking") and "LvimInstallerVersion")
             or (field == "Status" and (fld_outdated and "LvimInstallerOutdated" or "LvimInstallerUpToDate"))
             or "LvimInstallerDetailValue"
+        local stext, shl = suffix_pic(suffix)
+        local dicon, dspans = detail_icon(field, FIELD_ICON[field] or "", w + 4)
         children[#children + 1] = {
             type = "action",
             name = "md_" .. item.name .. "_" .. i,
             child = true,
             flat = true, -- no lead type icon: the row carries its own field icon + label in `icon` (matches Plugins)
-            icon = "    " .. (FIELD_ICON[field] or "") .. " " .. string.format("%-" .. (w + 2) .. "s", field .. ":"),
+            icon = dicon,
+            icon_spans = dspans,
             icon_hl = "LvimInstallerDetailLabel",
             label = vlines[1],
             text_hl = value_hl,
-            suffix = suffix,
-            suffix_hl = suffix and "LvimInstallerActionHint" or nil,
+            suffix = stext,
+            suffix_hl = shl,
             run = run,
         }
         for j = 2, #vlines do
@@ -1513,7 +1613,7 @@ local function mason_item_row(item, w)
                 name = "md_" .. item.name .. "_" .. i .. "_w" .. j,
                 child = true,
                 flat = true,
-                icon = string.rep(" ", 8 + w),
+                icon = string.rep(" ", w + 6 + dot_width() * 2),
                 label = vlines[j],
                 hl = { inactive = value_hl },
             }
@@ -1574,7 +1674,7 @@ local function mason_item_row(item, w)
     -- Update indicator: installed version differs from the registry's latest.
     local latest = mason_latest(item.spec)
     local outdated = mason_outdated(item)
-    local sicon = item.installed and "" or "" -- filled = installed / hollow = available
+    local sicon = item.installed and "󰚥" or "󱐥" -- plug = installed / unplugged = available
     local status_hl = (not item.installed and "LvimInstallerStatusLazy")
         or (outdated and "LvimInstallerStatusOutdated")
         or "LvimInstallerStatusLoaded"
@@ -1585,14 +1685,20 @@ local function mason_item_row(item, w)
     if item.pinned then
         label = "󰐃 " .. label -- 󰐃 pinned
     end
+    local label_hl = outdated and "LvimInstallerUpdateMark" or "LvimInstallerParentValue"
+    local label_spans
+    label, label_spans = label_pics(label, label_hl)
+    local head, head_spans = item_icon(sicon, status_hl, string.format("%-" .. (w + 4) .. "s", item.name))
     return {
         type = "action",
         name = "mi_" .. item.name,
         flat = true, -- no expand caret: the row carries its own status icon + name in `icon` (matches Plugins)
-        icon = "  " .. sicon .. " " .. string.format("%-" .. (w + 4) .. "s", item.name),
+        icon = head,
+        icon_spans = head_spans,
         icon_hl = status_hl,
-        text_hl = outdated and "LvimInstallerUpdateMark" or "LvimInstallerParentValue",
+        text_hl = label_hl,
         label = label,
+        label_spans = label_spans,
         children = children,
         expanded = state.expanded["mi_" .. item.name] == true,
     }
@@ -1670,13 +1776,14 @@ local function mason_rows(tab)
         end
     end
     installed = M.outdated_first(installed, mason_outdated)
-    local function section(name, label, list)
-        -- Name column = longest name IN THIS SECTION, so the second column sits
-        -- exactly 5 past it (a long item in the other section never pushes it).
-        local w = 1
+    -- Name column = longest name across BOTH sections, so the second column is one column down the tab.
+    local w = 1
+    for _, list in ipairs({ installed, available }) do
         for _, it in ipairs(list) do
             w = math.max(w, vim.fn.strdisplaywidth(it.name))
         end
+    end
+    local function section(name, label, list)
         local kids = {}
         for _, item in ipairs(list) do
             kids[#kids + 1] = mason_item_row(item, w)
@@ -1684,7 +1791,7 @@ local function mason_rows(tab)
         rows[#rows + 1] = {
             type = "action",
             name = name,
-            icon = "󰉋", -- 󰉋
+            icon = "󰉋",
             icon_hl = "LvimInstallerSection",
             label = string.format(label, #kids),
             text_hl = "LvimInstallerSection",
@@ -1754,15 +1861,17 @@ local function parser_item_row(item, w)
     end
     fields[#fields + 1] = { "Path", ppath }
     local popup_w = math.max(40, math.floor(vim.o.columns * 0.9) - 4)
-    local maxv = math.max(24, popup_w - (12 + w))
+    local maxv = math.max(24, popup_w - (15 + w))
     for i, fv in ipairs(fields) do
         local vlines = wrap_value(fv[2], maxv)
+        local dicon, dspans = detail_icon(fv[1], FIELD_ICON[fv[1]] or "", w + 4)
         children[#children + 1] = {
             type = "action",
             name = "td_" .. item.name .. "_" .. i,
             child = true,
             flat = true, -- no lead type icon: the row carries its own field icon + label in `icon` (matches Plugins)
-            icon = "    " .. (FIELD_ICON[fv[1]] or "") .. " " .. string.format("%-" .. (w + 2) .. "s", fv[1] .. ":"),
+            icon = dicon,
+            icon_spans = dspans,
             icon_hl = "LvimInstallerDetailLabel",
             label = vlines[1],
             text_hl = "LvimInstallerDetailValue",
@@ -1773,7 +1882,7 @@ local function parser_item_row(item, w)
                 name = "td_" .. item.name .. "_" .. i .. "_w" .. j,
                 child = true,
                 flat = true,
-                icon = string.rep(" ", 8 + w),
+                icon = string.rep(" ", w + 6 + dot_width() * 2),
                 label = vlines[j],
                 hl = { inactive = "LvimInstallerDetailValue" },
             }
@@ -1812,15 +1921,17 @@ local function parser_item_row(item, w)
         }
     end
     children[#children + 1] = item_action_bar("ta_" .. item.name, specs)
-    local sicon = item.installed and "" or "" -- filled = installed / hollow = available
+    local sicon = item.installed and "󰚥" or "󱐥" -- plug = installed / unplugged = available
     local status_hl = (not item.installed and "LvimInstallerStatusLazy")
         or (item.outdated and "LvimInstallerStatusOutdated")
         or "LvimInstallerStatusLoaded"
+    local head, head_spans = item_icon(sicon, status_hl, string.format("%-" .. (w + 4) .. "s", item.name))
     return {
         type = "action",
         name = "ti_" .. item.name,
         flat = true, -- no expand caret: the row carries its own status icon + name in `icon` (matches Plugins)
-        icon = "  " .. sicon .. " " .. string.format("%-" .. (w + 4) .. "s", item.name),
+        icon = head,
+        icon_spans = head_spans,
         icon_hl = status_hl,
         text_hl = item.outdated and "LvimInstallerUpdateMark" or "LvimInstallerParentValue",
         label = item.outdated and "update" or "",
@@ -1909,13 +2020,14 @@ local function parser_rows(tab)
         end
     end
     installed = M.outdated_first(installed, outd)
-    local function section(name, label, list)
-        -- Name column = longest name IN THIS SECTION, so the second column sits
-        -- exactly 5 past it (a long item in the other section never pushes it).
-        local w = 1
+    -- Name column = longest name across BOTH sections, so the second column is one column down the tab.
+    local w = 1
+    for _, list in ipairs({ installed, available }) do
         for _, it in ipairs(list) do
             w = math.max(w, vim.fn.strdisplaywidth(it.name))
         end
+    end
+    local function section(name, label, list)
         local kids = {}
         for _, item in ipairs(list) do
             kids[#kids + 1] = parser_item_row(item, w)
@@ -1923,7 +2035,7 @@ local function parser_rows(tab)
         rows[#rows + 1] = {
             type = "action",
             name = name,
-            icon = "󰉋", -- 󰉋
+            icon = "󰉋",
             icon_hl = "LvimInstallerSection",
             label = string.format(label, #kids),
             text_hl = "LvimInstallerSection",
@@ -1975,11 +2087,11 @@ local function snapshot_rows()
         return rows
     end
     for _, name in ipairs(snaps) do
-        local marker = name == active and " " or " "
+        local marker = name == active and "● " or "○ "
         rows[#rows + 1] = {
             type = "action",
             name = "snap_" .. name,
-            flat = true, -- the / marker leads; no extra type glyph
+            flat = true, -- the ●/○ marker leads; no extra type glyph
             label = marker .. name,
             run = function(_, close)
                 if close then
