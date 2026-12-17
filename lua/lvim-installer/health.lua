@@ -16,15 +16,15 @@ function M.check()
     h.start("lvim-installer")
 
     -- ── core ──────────────────────────────────────────────────────────────────
-    if vim.fn.has("nvim-0.12") == 1 then
-        h.ok("Neovim >= 0.12")
+    if vim.fn.has("nvim-0.13") == 1 then
+        h.ok("Neovim >= 0.13")
     else
-        h.error("Neovim >= 0.12 is required (the plugin backend is built on vim.pack)")
+        h.error("Neovim >= 0.13 is required (the plugin backend is built on vim.pack)")
     end
     if type(vim.pack) == "table" and type(vim.pack.add) == "function" then
         h.ok("built-in vim.pack available (plugin install / update / remove)")
     else
-        h.error("vim.pack not available — Neovim >= 0.12 is required for the plugin backend")
+        h.error("vim.pack not available — Neovim >= 0.13 is required for the plugin backend")
     end
 
     -- ── hard dependencies ─────────────────────────────────────────────────────
