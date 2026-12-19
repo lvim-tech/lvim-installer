@@ -1108,7 +1108,7 @@ local ACTION_LABEL = {
     update = "Update",
     delete = "Delete",
     browse = "Browse",
-    graph = "Graph",
+    graph = "Tree",
     restore = "Restore",
 }
 
@@ -1343,7 +1343,7 @@ local function plugin_item_row(item, w)
         },
     }
     specs[#specs + 1] = {
-        label = "Graph",
+        label = "Tree",
         key = "T",
         hl = "LvimInstallerActionOpen",
         run = function()

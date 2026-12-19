@@ -40,7 +40,7 @@ installs from source via npm / pypi / golang / cargo / github — no dependency 
 `mason.nvim`.
 
 On the Plugins tab, **Graph** draws the dependency chains and the load order of the whole set, and a plugin's own
-**Graph** shows what it requires and what requires it; **Clean orphans** lists the plugins `vim.pack` holds that no
+**Tree** (`t`) shows what it requires and what requires it; **Clean orphans** lists the plugins `vim.pack` holds that no
 spec declares and deletes them after a confirmation.
 
 Per item you can **Install**, **Update**, **Reinstall**, **Remove** and **Pin a
