@@ -64,3 +64,22 @@ it("marks a cycle and does not follow it, and lists it", function()
     eq("Cycles", all[#all - 3])
     eq("  a → b → a", all[#all - 2])
 end)
+
+it("colours each nesting level, and the guide lines with the level they lead to", function()
+    local lines = graph.plugin(g, "app")
+    local hl = graph.highlights(lines)
+    local by_row = {}
+    for _, h in ipairs(hl) do
+        by_row[h.line] = by_row[h.line] or {}
+        table.insert(by_row[h.line], h)
+    end
+    -- "app" is level 1, the title is a section, "├─ base" is level 2 (guide and name), "   └─ base" level 3
+    eq("LvimInstallerTreeDepth1", by_row[0][1].group)
+    eq("LvimInstallerSection", by_row[2][1].group)
+    eq("LvimInstallerTreeDepth2", by_row[3][1].group)
+    eq("LvimInstallerTreeDepth2", by_row[3][2].group)
+    eq(0, by_row[3][1].col_start)
+    eq("LvimInstallerTreeDepth2", by_row[5][1].group, "the guide of the first level")
+    eq("LvimInstallerTreeDepth3", by_row[5][2].group, "the guide of the second level")
+    eq("LvimInstallerTreeDepth3", by_row[5][3].group, "the name")
+end)

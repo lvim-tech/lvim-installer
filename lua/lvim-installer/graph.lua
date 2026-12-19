@@ -105,6 +105,66 @@ function M.all(graph)
     return out
 end
 
+-- How many depth colours there are (LvimInstallerTreeDepth1..N); deeper levels start over.
+local DEPTHS = 6
+
+--- The highlight group of a nesting depth: the plugin asked about / a chain root is 1, what it needs 2, ….
+---@param depth integer
+---@return string
+local function depth_group(depth)
+    return "LvimInstallerTreeDepth" .. ((depth - 1) % DEPTHS + 1)
+end
+
+--- The highlights of the lines `M.plugin` / `M.all` draw, as `{ line, col_start, col_end, group }` (0-based,
+--- bytes — what `lvim-ui.info` takes). Every nesting level has its own colour, and the guide lines
+--- (`│ ├─ └─`) take the colour of the level they lead to; section titles, load-order numbers, cycles and the
+--- closing count have their own.
+---@param lines string[]
+---@return table[]
+function M.highlights(lines)
+    local out = {}
+    local function add(row, c0, c1, group)
+        if c1 > c0 then
+            out[#out + 1] = { line = row, col_start = c0, col_end = c1, group = group }
+        end
+    end
+    local titles = { Requires = true, ["Required by"] = true, ["Dependency chains"] = true, Cycles = true }
+    for i, line in ipairs(lines) do
+        local row = i - 1
+        local prefix = line:match("^([│ ]*[├└]─ )")
+        local num, rest = line:match("^(%s*%d+)  (.+)$")
+        if prefix then
+            -- Each level is three characters wide; walk them to colour the guides one level at a time.
+            local depth, col = 0, 0
+            local chars = vim.fn.split(prefix, "\\zs")
+            for k = 1, #chars, 3 do
+                local width = #chars[k] + #chars[k + 1] + #chars[k + 2]
+                depth = depth + 1
+                add(row, col, col + width, depth_group(depth + 1))
+                col = col + width
+            end
+            local name = line:sub(#prefix + 1)
+            local cycle = name:find("  ↺ cycle", 1, true)
+            add(row, #prefix, cycle and cycle - 1 + #prefix or #line, depth_group(depth + 1))
+            if cycle then
+                add(row, #prefix + cycle - 1, #line, "LvimInstallerOutdated")
+            end
+        elseif num then
+            add(row, 0, #num, "LvimInstallerDetail")
+            add(row, #num + 2, #line, depth_group(1))
+        elseif titles[line] or line:match("^Required by  ") or line:match("^Load order") then
+            add(row, 0, #line, "LvimInstallerSection")
+        elseif line:match("^  .+ → ") then
+            add(row, 0, #line, "LvimInstallerOutdated")
+        elseif line:match("^%d+ plugins") or line:match("^No plugin") or line:match("^not a registered") then
+            add(row, 0, #line, "LvimInstallerDetail")
+        elseif line ~= "" then
+            add(row, 0, #line, depth_group(1))
+        end
+    end
+    return out
+end
+
 --- Open the viewer.
 ---@param name? string  one plugin; nil = the whole set
 ---@return nil
@@ -113,6 +173,7 @@ function M.show(name)
     local lines = name and M.plugin(graph, name) or M.all(graph)
     require("lvim-ui").info(lines, {
         title = name and ("Dependencies · " .. name) or "Dependencies",
+        highlights = M.highlights(lines),
     })
 end
 

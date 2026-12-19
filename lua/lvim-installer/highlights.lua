@@ -63,6 +63,13 @@ local function build()
         -- Active toolbar button (the APPLIED filter / selected option): yellow + bold — the same hue as the
         -- dim inactive + the hover cursor.
         LvimInstallerActive = { fg = c.yellow, bold = true },
+        -- The dependency tree: one colour per nesting level (the guide lines take the colour of the level they lead to)
+        LvimInstallerTreeDepth1 = { fg = c.blue, bold = true },
+        LvimInstallerTreeDepth2 = { fg = c.green },
+        LvimInstallerTreeDepth3 = { fg = c.yellow },
+        LvimInstallerTreeDepth4 = { fg = c.purple },
+        LvimInstallerTreeDepth5 = { fg = c.cyan },
+        LvimInstallerTreeDepth6 = { fg = c.orange },
         -- A plugin row while it is updating / reinstalling
         LvimInstallerProgress = { fg = c.red },
     }
