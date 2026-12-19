@@ -58,6 +58,8 @@ return {
             update = "u",
             delete = "d",
             browse = "b",
+            graph = "t", -- the plugin's dependency tree (what it requires, what requires it)
+            restore = "s", -- put the plugin back on the revision the active snapshot pins
         },
     },
     -- Dock integration, namespaced under `dock` (matching lvim-dependencies' `config.dock.*`).

@@ -69,6 +69,8 @@ local HELP = {
     { "reinstall", "reinstall the focused plugin / package" },
     { "delete", "delete the focused plugin / package / parser" },
     { "browse", "open the homepage / source" },
+    { "graph", "show what the focused plugin requires and what requires it" },
+    { "restore", "put the focused plugin back on its snapshot revision" },
     { "help", "this help" },
 }
 
@@ -501,6 +503,17 @@ local function pkg_match(item, mode, tab_id, is_outdated)
     return true -- All
 end
 
+-- The dependency graph, computed once per render of the Plugins tab (every row asks for its own part).
+---@type table|nil
+local graph_cache
+
+--- The plugin dependency graph for the render in progress.
+---@return table
+function M.graph()
+    graph_cache = graph_cache or pkg.plugin_graph()
+    return graph_cache
+end
+
 --- Detail fields for a plugin as { field, value } pairs (rendered as inline rows).
 ---@param info table
 ---@param pin table|nil  the stored convention { version, reftype, branch }, or nil
@@ -512,7 +525,10 @@ local function plugin_detail_fields(info, pin)
         f[#f + 1] = { "Load time", string.format("%.2f ms", info.time_ms) }
     end
     f[#f + 1] = { "Reason", tostring(info.reason) }
-    if info.dependency and info.dep_of then
+    local node = M.graph().nodes[info.name]
+    if node and #node.required_by > 0 then
+        f[#f + 1] = { "Required by", table.concat(node.required_by, ", ") }
+    elseif info.dependency and info.dep_of then
         f[#f + 1] = { "Required by", tostring(info.dep_of) }
     end
     f[#f + 1] = { "Source", tostring(info.src or "-") }
@@ -954,9 +970,80 @@ local function mason_pin_menu(name)
     end)
 end
 
+--- Put one plugin back on the revision the active snapshot pins (the whole-snapshot restore does every
+--- plugin at once; this is the one that drifted). The running Lua keeps the old code until a restart.
+---@param name string
+local function restore_action(name)
+    local entry
+    for _, p in ipairs(pkg.snapshot_diff().plugins) do
+        if p.name == name then
+            entry = p
+        end
+    end
+    if not entry then
+        vim.notify(name .. " is already on the revision of the '" .. pkg.active_snapshot() .. "' snapshot")
+        return
+    end
+    local choices = { "Restore", "Cancel" }
+    ui_mod.get().select({
+        title = "Restore " .. name .. "?",
+        subtitle = {
+            text = ("%s → %s  (snapshot '%s')"):format(entry.from ~= "" and entry.from or "?", entry.to, pkg.active_snapshot()),
+            type = "warn",
+        },
+        items = choices,
+        callback = function(confirmed, idx)
+            if not (confirmed and choices[idx] == "Restore") then
+                return
+            end
+            pkg.snapshot_restore({ plugins = { entry }, mason = {} }, function(errs)
+                vim.schedule(function()
+                    vim.notify(
+                        errs and ("Restore failed: " .. table.concat(errs, "; "))
+                            or ("Restored " .. name .. ". Restart Neovim to load it."),
+                        errs and vim.log.levels.ERROR or vim.log.levels.INFO
+                    )
+                    M.refresh_open({ keep_position = true })
+                end)
+            end)
+        end,
+    })
+end
+
+--- Offer to delete the plugins vim.pack holds that no spec declares.
+---@return nil
+function M.clean_orphans()
+    local orphans = pkg.plugin_orphans()
+    if #orphans == 0 then
+        vim.notify("lvim-installer: no orphaned plugins")
+        return
+    end
+    local names = {}
+    for _, o in ipairs(orphans) do
+        names[#names + 1] = o.name
+    end
+    local choices = { "Delete", "Cancel" }
+    ui_mod.get().select({
+        title = ("Delete %d orphaned plugin%s?"):format(#names, #names == 1 and "" or "s"),
+        subtitle = { text = table.concat(names, ", ") .. " — no spec declares them.", type = "warn" },
+        items = choices,
+        callback = function(confirmed, idx)
+            if confirmed and choices[idx] == "Delete" then
+                pkg.remove("plugin", names, function(err)
+                    vim.notify(
+                        err and ("Delete failed: " .. tostring(err)) or ("Deleted " .. table.concat(names, ", ")),
+                        err and vim.log.levels.ERROR or vim.log.levels.INFO
+                    )
+                    M.refresh_open({ keep_position = true })
+                end)
+            end
+        end,
+    })
+end
+
 --- Run an action on a plugin by name. Shared by the action bar and the R/D/B keys.
 ---@param name string
----@param action "reinstall"|"delete"|"browse"|"update"
+---@param action "reinstall"|"delete"|"browse"|"update"|"graph"|"restore"
 local function plugin_action(name, action)
     local info = pkg.plugin_info(name)
     if not info then
@@ -991,6 +1078,10 @@ local function plugin_action(name, action)
         update_action(name)
     elseif action == "reinstall" then
         reinstall_menu(name)
+    elseif action == "graph" then
+        require("lvim-installer.graph").show(name)
+    elseif action == "restore" then
+        restore_action(name)
     end
 end
 
@@ -1012,7 +1103,14 @@ local function plugin_from_row(rowname)
 end
 
 --- Action label for each shortcut, used to highlight the matching action button.
-local ACTION_LABEL = { reinstall = "Reinstall", update = "Update", delete = "Delete", browse = "Browse" }
+local ACTION_LABEL = {
+    reinstall = "Reinstall",
+    update = "Update",
+    delete = "Delete",
+    browse = "Browse",
+    graph = "Graph",
+    restore = "Restore",
+}
 
 --- Move the cursor onto a plugin's action bar and make the given button active
 --- (so it renders bold). The plugin must be expanded for the bar to be visible.
@@ -1244,6 +1342,24 @@ local function plugin_item_row(item, w)
             end,
         },
     }
+    specs[#specs + 1] = {
+        label = "Graph",
+        key = "T",
+        hl = "LvimInstallerActionOpen",
+        run = function()
+            plugin_action(item.name, "graph")
+        end,
+    }
+    if not info.dir then
+        specs[#specs + 1] = {
+            label = "Restore",
+            key = "S",
+            hl = "LvimInstallerActionInstall",
+            run = function()
+                plugin_action(item.name, "restore")
+            end,
+        }
+    end
     if info.src and info.src ~= "-" then
         specs[#specs + 1] = {
             label = "Browse",
@@ -1368,9 +1484,22 @@ local function plugin_rows(tab)
                     M.update_all()
                 end,
             },
+            {
+                "Graph",
+                function()
+                    require("lvim-installer.graph").show()
+                end,
+            },
+            {
+                "Clean orphans",
+                function()
+                    M.clean_orphans()
+                end,
+            },
         }),
         { type = "spacer", name = "tb_gap", label = "" },
     }
+    graph_cache = nil
 
     -- Read git tags once (commit/branch are already in the data); refresh on done.
     if not state.tags_requested then
@@ -2232,6 +2361,8 @@ local function render_browser(layout, slot, backdrop)
             setkey(bk.update, dispatch("update", "update", "update"), "Update")
             setkey(bk.delete, dispatch("delete", "delete", "delete"), "Delete")
             setkey(bk.browse, dispatch("browse", "browse", nil), "Browse homepage / source")
+            setkey(bk.graph, dispatch("graph", nil, nil), "Dependency graph")
+            setkey(bk.restore, dispatch("restore", nil, nil), "Restore to the snapshot revision")
         end,
         callback = function()
             p.handle = nil

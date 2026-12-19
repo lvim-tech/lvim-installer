@@ -39,13 +39,17 @@ The six Mason tabs share one engine (`lvim-pkg`'s `mason` backend), which
 installs from source via npm / pypi / golang / cargo / github — no dependency on
 `mason.nvim`.
 
+On the Plugins tab, **Graph** draws the dependency chains and the load order of the whole set, and a plugin's own
+**Graph** shows what it requires and what requires it; **Clean orphans** lists the plugins `vim.pack` holds that no
+spec declares and deletes them after a confirmation.
+
 Per item you can **Install**, **Update**, **Reinstall**, **Remove** and **Pin a
 version** (or a git branch / tag / commit for plugins). Failures are surfaced
 through the notification history with the real error (e.g. the `go install`
 stderr), so installs are debuggable.
 
-The row keys are `i` install, `u` update, `r` reinstall, `d` delete, `b` browse (each also in its
-uppercase twin). **`g?`** — or the **`help` chip** on the footer legend — opens the keymap CHEATSHEET,
+The row keys are `i` install, `u` update, `r` reinstall, `d` delete, `b` browse, `t` dependency tree, `s` restore the
+plugin to its snapshot revision (each also in its uppercase twin). **`g?`** — or the **`help` chip** on the footer legend — opens the keymap CHEATSHEET,
 built from the live `browser.keys` config, so a rebind shows up in it.
 
 ## Installation
